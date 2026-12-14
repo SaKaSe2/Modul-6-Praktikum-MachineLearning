@@ -1,0 +1,17 @@
+[project]
+name = "movie-recommender"
+version = "0.1.0"
+description = "Content-based movie recommender dashboard built with Streamlit for Machine Learning Module 6"
+authors = [
+    {name = "sakase2",email = "gmrikza05@gmail.com"},
+]
+dependencies = ["streamlit>=1.65.0", "pandas>=2.3.3", "numpy>=2.2.6", "scikit-learn==1.6.1", "scipy>=1.15.3", "joblib>=1.6.0", "matplotlib>=3.10.9"]
+requires-python = "==3.10.*"
+license = "MIT"
+
+
+[tool.pdm]
+distribution = false
+
+[tool.pdm.scripts]
+start = "streamlit run src/app.py"
