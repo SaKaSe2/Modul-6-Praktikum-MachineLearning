@@ -1,0 +1,63 @@
+PENJELASAN MODUL 6 - BAGIAN 4: PERBANDINGAN DEPLOYMENT, CARA JALAN, DAN TANYA JAWAB DEMO
+
+1. PERBANDINGAN FRAMEWORK DEPLOYMENT (SESUAI MODUL 6)
+A. Streamlit (Dipakai untuk 3 Model Modul 5 -> src/app.py)
+- Cara kerja: menulis UI langsung dengan skrip Python murni (st.button, st.file_uploader), tanpa menulis HTML/CSS/JS.
+- Kelebihan: sangat cepat untuk prototipe dan dashboard data science, sudah ada fitur caching model (@st.cache_resource).
+- Kekurangan: kustomisasi tata letak terbatas dan setiap interaksi me-rerun script Python dari atas (kecuali dibungkus form atau cache).
+
+B. Flask (Dipakai untuk Extra Model Wine -> src/flask_app.py + src/templates/index.html)
+- Cara kerja: micro-framework backend Python yang melayani halaman HTML/CSS/JS dan endpoint REST API (/predict berformat JSON).
+- Kelebihan: sangat fleksibel, arsitektur frontend-backend terpisah, cocok dijadikan layanan API produksi yang bisa diakses aplikasi web maupun mobile.
+- Kekurangan: harus menulis kode HTML, CSS, dan JavaScript sendiri secara manual.
+
+C. TensorFlow.js (Pembanding di Modul 6)
+- Cara kerja: menjalankan model langsung di browser client menggunakan JavaScript (WebGL/CPU), model perlu dikonversi ke format web (model.json + file bobot shard).
+- Kelebihan: tidak butuh server backend untuk komputasi inferensi (zero server latency setelah model terunduh) dan privasi data terjaga karena gambar/teks tidak dikirim ke server.
+- Kekurangan: terbatas oleh kapasitas RAM dan GPU perangkat user, serta ukuran file model berat bisa memperlambat loading awal halaman.
+
+2. PERINTAH MENJALANKAN SAAT DEMO PRAKTIKUM
+Penting: perintah `pdm run` HARUS dijalankan dari dalam folder `ml-deployment-dashboard` yang memiliki file `pyproject.toml`, bukan dari folder luar.
+
+A. Menjalankan Dashboard Streamlit (3 Model Modul 5):
+cd "C:\Semester 7\Praktikum\Machine Learning A\Modul_6\ml-deployment-dashboard"
+pdm run start
+
+B. Menjalankan Extra Model Flask (Wine Classifier):
+cd "C:\Semester 7\Praktikum\Machine Learning A\Modul_6\ml-deployment-dashboard"
+pdm run flask-app
+
+(Jika ingin melatih ulang Extra Model sebelum menjalankan Flask, jalankan: `pdm run train-extra`)
+
+3. CONTOH PERTANYAAN, JAWABAN, DAN LOKASI KODE SAAT DEMO (BOBOT NILAI 45%)
+
+T: Kenapa saat deploy file preprocessing (.pkl) dari training harus ikut dimuat?
+J: Karena input baru user wajib melewati transformasi yang persis sama dengan data training (pemetaan kategori LabelEncoder yang sama, urutan kolom fitur yang sama, serta rata-rata dan standar deviasi StandardScaler yang sama). Jika membuat scaler baru dari 1 input user, angkanya melenceng atau error.
+Lokasi kode: `load_tabular_model()` di `src/app.py` (baris 110-119) dan `render_tabular_page()` di `src/app.py` (baris 331-338).
+
+T: Apa fungsi `@st.cache_resource` di Streamlit?
+J: Streamlit mengeksekusi ulang seluruh script Python setiap kali user menekan tombol atau mengganti input. `@st.cache_resource` menyimpan model di memori RAM agar model hanya dimuat satu kali saat aplikasi pertama kali diakses, sehingga prediksi berikutnya instan.
+Lokasi kode: `src/app.py` pada fungsi `load_image_model()` (baris 41), `load_text_model()` (baris 91), dan `load_tabular_model()` (baris 110).
+
+T: Kenapa di app.py ada blok cadangan (fallback) memuat `model.weights.h5` untuk MobileNetV2?
+J: Model citra dilatih di Google Colab dengan versi Keras lebih baru dibanding Keras lokal (3.12.4), sehingga pembacaan langsung `.keras` gagal pada konfigurasi internal tertentu. Solusinya, arsitektur MobileNetV2 dibangun ulang persis sama di lokal lalu diisi bobotnya dari `model.weights.h5`.
+Lokasi kode: blok `except (TypeError, ValueError):` di `load_image_model()`, `src/app.py` (baris 59-88).
+
+T: Kenapa model BERT di proyek ini dimuat dengan `from_tf=True`?
+J: Karena model BERT pada Modul 5 dilatih memakai TensorFlow sehingga bobotnya berformat `tf_model.h5`. Flag `from_tf=True` (dibantu paket `tf_keras`) mengonversi bobot TensorFlow tersebut ke PyTorch secara otomatis saat dimuat.
+Lokasi kode: `load_text_model()` di `src/app.py` (baris 99-102).
+
+T: Apa fungsi `torch.no_grad()` dan `softmax` saat prediksi teks BERT?
+J: `torch.no_grad()` mematikan perhitungan gradien karena sedang tahap prediksi (bukan training), sehingga lebih cepat dan hemat memori. `softmax` mengubah skor mentah keluaran model (`logits`) menjadi nilai probabilitas 0 sampai 100%.
+Lokasi kode: `render_text_page()` di `src/app.py` (baris 250-252).
+
+T: Apa kelebihan memakai `Pipeline` di Flask?
+J: `Pipeline` menyatukan `StandardScaler` dan `RandomForestClassifier` menjadi satu alur terikat. Saat inference, cukup memanggil `pipeline.predict()` sekali dan input mentah otomatis melewati scaling yang konsisten sebelum diprediksi.
+Lokasi kode: `src/train_extra.py` (baris 37-43) dan `predict()` di `src/flask_app.py` (baris 55-57).
+
+T: Apa bedanya cara kerja Flask dengan Streamlit di proyek ini?
+J: Streamlit merender UI langsung dari Python, sedangkan Flask memisahkan backend REST API (`/predict` dengan JSON) dan frontend HTML/CSS/JS yang berkomunikasi lewat `fetch("/predict", ...)` tanpa reload halaman.
+Lokasi kode: `src/flask_app.py` (baris 39-70) dan `src/templates/index.html` (baris 266-271).
+
+T: Kapan sebaiknya memilih Flask dibanding Streamlit atau TensorFlow.js?
+J: Streamlit dipilih saat butuh membuat dashboard analitik atau demo ML secepat mungkin dengan kode Python saja. Flask dipilih saat butuh membangun layanan API terstruktur atau UI web custom penuh. TensorFlow.js dipilih saat komputasi ingin dipindahkan sepenuhnya ke browser client tanpa membebani server.

@@ -1,0 +1,87 @@
+PENJELASAN MODUL 6 - BAGIAN 3: EXTRA MODEL MENGGUNAKAN FLASK
+
+Berdasarkan aturan Modul 6, bagian Extra Model (bobot 15%) wajib memenuhi dua syarat:
+1) Menggunakan dataset baru di luar tiga dataset Modul 5.
+2) Menggunakan framework deployment di luar Streamlit (dipilih Flask).
+
+1. DATASET DAN PIPELINE TRAINING
+File: ml-deployment-dashboard/src/train_extra.py
+- Dataset: Wine Dataset (`load_wine`), 178 sampel, 13 fitur kimia numerik, 3 kelas (`Cultivar 1`, `Cultivar 2`, `Cultivar 3`). Data disimpan juga ke `data/extra_dataset.csv`.
+
+Potongan Kode Penting -> File: ml-deployment-dashboard/src/train_extra.py (baris 23-43 dan 66-77)
+```python
+    dataset = load_wine(as_frame=True)                            => memuat dataset Wine dalam format DataFrame pandas (178 baris, 13 fitur)
+    df = dataset.frame.copy()
+    ...
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42, stratify=y          => bagi 80% latih / 20% uji; stratify menjaga proporsi 3 kelas tetap seimbang
+    )
+
+    pipeline = Pipeline(                                          => menggabungkan preprocessing dan model jadi 1 objek (anti data leakage)
+        [
+            ("scaler", StandardScaler()),                         => menyamakan skala ke-13 fitur kimia sebelum masuk ke model
+            ("classifier", RandomForestClassifier(n_estimators=200, random_state=42)), => model ensemble 200 pohon keputusan dengan voting
+        ]
+    )
+    pipeline.fit(X_train, y_train)                                => melatih scaler dan RandomForest pada data latih (test accuracy = 1.0000)
+```
+```python
+    artifact = {                                                  => membungkus pipeline terlatih + metadata tampilan web jadi 1 dictionary
+        "pipeline": pipeline,
+        "feature_names": feature_names,
+        "target_names": target_names,
+        "feature_stats": feature_stats,
+        "samples": samples,
+        "test_accuracy": float(test_acc),
+        "n_samples": int(len(df)),
+    }
+
+    out_path = MODEL_DIR / "extra_model_flask.pkl"
+    joblib.dump(artifact, out_path)                               => menyimpan dictionary model dan statistik ke file .pkl
+```
+
+2. BACKEND FLASK DAN REST API
+File: ml-deployment-dashboard/src/flask_app.py
+- `Flask`: micro web framework Python yang memisahkan backend (logika API) dan frontend (HTML/CSS/JS). Server berjalan di `127.0.0.1:5000`.
+
+Potongan Kode Penting -> File: ml-deployment-dashboard/src/flask_app.py (baris 23-70)
+```python
+ARTIFACT = load_artifact()                                        => memuat extra_model_flask.pkl sekali saja saat server Flask pertama menyala
+
+@app.route("/", methods=["GET"])                                  => endpoint halaman utama untuk menampilkan antarmuka web
+def index():
+    return render_template("index.html", ...)                     => merender file HTML sambil mengirim preset sampel dan statistik fitur
+
+@app.route("/predict", methods=["POST"])                          => endpoint REST API yang menerima request JSON berisi 13 fitur kimia
+def predict():
+    payload = request.get_json(silent=True) or {}                 => membaca payload JSON (format data teks key-value) yang dikirim browser
+    ...
+    input_df = pd.DataFrame([values], columns=feature_names)      => menyusun 13 angka input ke DataFrame sesuai urutan kolom training
+    pred_idx = int(pipeline.predict(input_df)[0])                 => otomatis menjalankan StandardScaler lalu memprediksi kelas kultivar
+    probs = pipeline.predict_proba(input_df)[0]                   => menghitung persentase keyakinan untuk ketiga kelas
+
+    return jsonify(                                               => mengirim hasil prediksi kembali ke browser dalam format JSON
+        {
+            "predicted_class": target_names[pred_idx],
+            "confidence": round(float(probs[pred_idx]) * 100, 2),
+            "probabilities": prob_list,
+        }
+    )
+```
+
+3. FRONTEND WEB DAN FETCH API
+File: ml-deployment-dashboard/src/templates/index.html
+
+Potongan Kode Penting -> File: ml-deployment-dashboard/src/templates/index.html (baris 265-279)
+```javascript
+      try {
+        const res = await fetch("/predict", {                     => Fetch API: mengirim HTTP POST secara asynchronous tanpa me-reload halaman
+          method: "POST",
+          headers: { "Content-Type": "application/json" },        => memberi tahu Flask bahwa isi kiriman berformat JSON
+          body: JSON.stringify(payload),                          => mengubah objek input JavaScript menjadi string JSON
+        });
+        const data = await res.json();                            => mengurai respons JSON (predicted_class, confidence, probabilities) dari Flask
+        ...
+        document.getElementById("pred-class").textContent = data.predicted_class; => menampilkan nama kelas prediksi ke HTML
+        document.getElementById("pred-conf").textContent = "Confidence: " + data.confidence + "%"; => menampilkan persentase keyakinan
+```

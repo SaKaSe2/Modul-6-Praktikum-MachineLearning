@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Extra Model Flask - Klasifikasi Wine</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --accent: #0f766e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1080px;
+      margin: 32px auto;
+      padding: 0 20px;
+    }
+    .header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .header h1 {
+      margin: 0 0 8px 0;
+      font-size: 24px;
+    }
+    .header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .stats-row {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+    .stat-pill {
+      background: #eff6ff;
+      color: #1e40af;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+    }
+    .card h2 {
+      margin: 0 0 14px 0;
+      font-size: 18px;
+    }
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .preset-btn {
+      background: #f3f4f6;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .preset-btn:hover { background: #e5e7eb; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: #374151;
+    }
+    .field input {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    .field small {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .submit-btn {
+      margin-top: 18px;
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: var(--primary);
+      color: white;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .submit-btn:hover { background: var(--primary-hover); }
+    .result-box {
+      padding: 16px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .result-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    .result-value {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-top: 4px;
+    }
+    .prob-row { margin-bottom: 10px; }
+    .prob-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+    .prob-track {
+      height: 10px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .prob-fill {
+      height: 100%;
+      background: var(--primary);
+      transition: width 0.25s ease;
+    }
+    .error-msg {
+      color: #b91c1c;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      display: none;
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Web Dashboard Flask - Klasifikasi Kultivar Wine</h1>
+      <p>Extra Model di luar Modul 5 menggunakan Pipeline StandardScaler dan RandomForestClassifier pada dataset Wine (13 fitur kimia, 3 kelas).</p>
+      <div class="stats-row">
+        <div class="stat-pill">Model: RandomForestClassifier</div>
+        <div class="stat-pill">Dataset: {{ n_samples }} sampel</div>
+        <div class="stat-pill">Test Accuracy: {{ test_accuracy }}%</div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Input Fitur Kimia Wine</h2>
+        <div class="preset-bar">
+          {% for label in target_names %}
+          <button type="button" class="preset-btn" onclick="fillSample('{{ label }}')">
+            Isi Sampel {{ label }}
+          </button>
+          {% endfor %}
+        </div>
+
+        <form id="predict-form">
+          <div class="form-grid">
+            {% for col in feature_names %}
+            <div class="field">
+              <label for="{{ col }}">{{ col }}</label>
+              <input
+                type="number"
+                step="any"
+                id="{{ col }}"
+                name="{{ col }}"
+                value="{{ feature_stats[col]['mean'] }}"
+                required
+              >
+              <small>Range: {{ feature_stats[col]['min'] }} - {{ feature_stats[col]['max'] }}</small>
+            </div>
+            {% endfor %}
+          </div>
+          <button type="submit" class="submit-btn">Prediksi Kultivar Wine</button>
+        </form>
+        <div id="error-msg" class="error-msg"></div>
+      </div>
+
+      <div class="card">
+        <h2>Hasil Prediksi</h2>
+        <div class="result-box">
+          <div class="result-label">Kelas Prediksi</div>
+          <div id="pred-class" class="result-value">-</div>
+          <div id="pred-conf" style="font-size:13px; color:#4b5563; margin-top:4px;">Confidence: -</div>
+        </div>
+        <div id="prob-bars"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SAMPLES = {{ samples | tojson }};
+    const FEATURE_NAMES = {{ feature_names | tojson }};
+
+    function fillSample(label) {
+      const sample = SAMPLES[label];
+      if (!sample) return;
+      for (const col of FEATURE_NAMES) {
+        const input = document.getElementById(col);
+        if (input && sample[col] !== undefined) {
+          input.value = sample[col];
+        }
+      }
+    }
+
+    document.getElementById("predict-form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const errBox = document.getElementById("error-msg");
+      errBox.style.display = "none";
+
+      const payload = {};
+      for (const col of FEATURE_NAMES) {
+        payload[col] = parseFloat(document.getElementById(col).value);
+      }
+
+      try {
+        const res = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errBox.textContent = data.error || "Terjadi kesalahan saat prediksi.";
+          errBox.style.display = "block";
+          return;
+        }
+
+        document.getElementById("pred-class").textContent = data.predicted_class;
+        document.getElementById("pred-conf").textContent = "Confidence: " + data.confidence + "%";
+
+        const barsContainer = document.getElementById("prob-bars");
+        barsContainer.innerHTML = "";
+        data.probabilities.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "prob-row";
+          row.innerHTML = `
+            <div class="prob-head">
+              <span>${item.label}</span>
+              <strong>${item.probability}%</strong>
+            </div>
+            <div class="prob-track">
+              <div class="prob-fill" style="width: ${item.probability}%"></div>
+            </div>
+          `;
+          barsContainer.appendChild(row);
+        });
+      } catch (err) {
+        errBox.textContent = "Gagal terhubung ke server Flask.";
+        errBox.style.display = "block";
+      }
+    });
+  </script>
+</body>
+</html>
