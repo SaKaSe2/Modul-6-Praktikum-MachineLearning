@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Extra Model Flask - Klasifikasi Wine</title>
+  <title>Dashboard Deployment Model ML - Flask</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -14,6 +14,10 @@
       --primary: #2563eb;
       --primary-hover: #1d4ed8;
       --accent: #0f766e;
+      --ok-bg: #ecfdf5;
+      --ok-text: #065f46;
+      --warn-bg: #fef2f2;
+      --warn-text: #991b1b;
     }
     * { box-sizing: border-box; }
     body {
@@ -24,39 +28,47 @@
       line-height: 1.5;
     }
     .container {
-      max-width: 1080px;
-      margin: 32px auto;
-      padding: 0 20px;
+      max-width: 1140px;
+      margin: 28px auto;
+      padding: 0 20px 40px;
     }
     .header {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 24px;
-      margin-bottom: 20px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
     }
-    .header h1 {
-      margin: 0 0 8px 0;
-      font-size: 24px;
-    }
-    .header p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 14px;
-    }
-    .stats-row {
+    .header h1 { margin: 0 0 6px 0; font-size: 22px; }
+    .header p { margin: 0; color: var(--muted); font-size: 14px; }
+    .tabs {
       display: flex;
-      gap: 16px;
       flex-wrap: wrap;
-      margin-top: 16px;
+      gap: 8px;
+      margin-bottom: 18px;
     }
-    .stat-pill {
-      background: #eff6ff;
-      color: #1e40af;
+    .tab-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 8px 14px;
-      font-size: 13px;
+      padding: 9px 16px;
+      font-size: 14px;
       font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .tab-btn:hover { background: #f9fafb; }
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
     }
     .grid {
       display: grid;
@@ -64,7 +76,7 @@
       gap: 20px;
       align-items: start;
     }
-    @media (max-width: 860px) {
+    @media (max-width: 880px) {
       .grid { grid-template-columns: 1fr; }
     }
     .card {
@@ -73,15 +85,30 @@
       border-radius: 12px;
       padding: 22px;
     }
-    .card h2 {
-      margin: 0 0 14px 0;
-      font-size: 18px;
+    .card h2 { margin: 0 0 10px 0; font-size: 18px; }
+    .card h3 { margin: 0 0 8px 0; font-size: 16px; }
+    .metric-big {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--primary);
+      margin: 6px 0;
     }
+    .meta-text { font-size: 13px; color: var(--muted); margin: 4px 0; }
+    .badge {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+    .badge.miss { background: var(--warn-bg); color: var(--warn-text); }
     .preset-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
     .preset-btn {
       background: #f3f4f6;
@@ -95,7 +122,7 @@
     .preset-btn:hover { background: #e5e7eb; }
     .form-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
       gap: 12px;
     }
     .field label {
@@ -105,12 +132,16 @@
       margin-bottom: 4px;
       color: #374151;
     }
-    .field input {
+    .field input,
+    .field select,
+    textarea {
       width: 100%;
       padding: 8px 10px;
       border: 1px solid #d1d5db;
       border-radius: 6px;
       font-size: 14px;
+      font-family: inherit;
+      background: #ffffff;
     }
     .field small {
       display: block;
@@ -118,19 +149,35 @@
       color: var(--muted);
       margin-top: 2px;
     }
-    .submit-btn {
-      margin-top: 18px;
-      width: 100%;
+    .preview-box {
+      margin-top: 14px;
       padding: 12px;
+      border: 1px dashed #d1d5db;
+      border-radius: 8px;
+      text-align: center;
+      background: #f9fafb;
+    }
+    .preview-box img {
+      max-width: 100%;
+      max-height: 260px;
+      border-radius: 6px;
+      display: none;
+      margin: 0 auto;
+    }
+    .submit-btn {
+      margin-top: 16px;
+      width: 100%;
+      padding: 11px 16px;
       border: none;
       border-radius: 8px;
       background: var(--primary);
-      color: white;
-      font-size: 15px;
+      color: #ffffff;
+      font-size: 14px;
       font-weight: 600;
       cursor: pointer;
     }
     .submit-btn:hover { background: var(--primary-hover); }
+    .submit-btn:disabled { opacity: 0.6; cursor: wait; }
     .result-box {
       padding: 16px;
       border-radius: 8px;
@@ -169,8 +216,8 @@
       transition: width 0.25s ease;
     }
     .error-msg {
-      color: #b91c1c;
-      background: #fef2f2;
+      color: var(--warn-text);
+      background: var(--warn-bg);
       border: 1px solid #fecaca;
       padding: 10px 12px;
       border-radius: 6px;
@@ -183,122 +230,375 @@
 <body>
   <div class="container">
     <div class="header">
-      <h1>Web Dashboard Flask - Klasifikasi Kultivar Wine</h1>
-      <p>Extra Model di luar Modul 5 menggunakan Pipeline StandardScaler dan RandomForestClassifier pada dataset Wine (13 fitur kimia, 3 kelas).</p>
-      <div class="stats-row">
-        <div class="stat-pill">Model: RandomForestClassifier</div>
-        <div class="stat-pill">Dataset: {{ n_samples }} sampel</div>
-        <div class="stat-pill">Test Accuracy: {{ test_accuracy }}%</div>
+      <h1>Dashboard Deployment Machine Learning (Flask)</h1>
+      <p>Integrasi 3 model Transfer Learning Modul 5 (Image, Text, Tabular) beserta Extra Model (Wine Classifier) dalam satu aplikasi web Flask REST API.</p>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" onclick="switchTab('overview', this)">Ringkasan Model</button>
+      <button type="button" class="tab-btn" onclick="switchTab('image', this)">1. Image (MobileNetV2)</button>
+      <button type="button" class="tab-btn" onclick="switchTab('text', this)">2. Text (BERT)</button>
+      <button type="button" class="tab-btn" onclick="switchTab('tabular', this)">3. Tabular (TabNet)</button>
+      <button type="button" class="tab-btn" onclick="switchTab('extra', this)">4. Extra Model (Wine)</button>
+    </div>
+
+    <div id="panel-overview" class="panel active">
+      <div class="overview-grid">
+        <div class="card">
+          <h3>1. Image Classification</h3>
+          <div class="metric-big">100.00%</div>
+          <p class="meta-text">Model: MobileNetV2 (frozen)</p>
+          <p class="meta-text">Kelas: paper, rock, scissors</p>
+          <span class="badge {{ 'ok' if status['image'] else 'miss' }}">
+            {{ 'Artefak Siap' if status['image'] else 'Artefak Belum Ada' }}
+          </span>
+        </div>
+
+        <div class="card">
+          <h3>2. Text Sentiment</h3>
+          <div class="metric-big">88.32%</div>
+          <p class="meta-text">Model: BERT (bert-base-uncased)</p>
+          <p class="meta-text">Kelas: negative, neutral, positive</p>
+          <span class="badge {{ 'ok' if status['text'] else 'miss' }}">
+            {{ 'Artefak Siap' if status['text'] else 'Artefak Belum Ada' }}
+          </span>
+        </div>
+
+        <div class="card">
+          <h3>3. Tabular Income</h3>
+          <div class="metric-big">81.27%</div>
+          <p class="meta-text">Model: TabNet + SMOTE</p>
+          <p class="meta-text">Kelas: &lt;=50K, &gt;50K</p>
+          <span class="badge {{ 'ok' if status['tabular'] else 'miss' }}">
+            {{ 'Artefak Siap' if status['tabular'] else 'Artefak Belum Ada' }}
+          </span>
+        </div>
+
+        <div class="card">
+          <h3>4. Extra Model (Wine)</h3>
+          <div class="metric-big">{{ "%.2f"|format(extra["test_accuracy"] * 100) if extra else "-" }}%</div>
+          <p class="meta-text">Model: RandomForest + StandardScaler</p>
+          <p class="meta-text">Dataset: {{ extra["n_samples"] if extra else 0 }} sampel, 13 fitur kimia</p>
+          <span class="badge {{ 'ok' if status['extra'] else 'miss' }}">
+            {{ 'Artefak Siap' if status['extra'] else 'Artefak Belum Ada' }}
+          </span>
+        </div>
       </div>
     </div>
 
-    <div class="grid">
-      <div class="card">
-        <h2>Input Fitur Kimia Wine</h2>
-        <div class="preset-bar">
-          {% for label in target_names %}
-          <button type="button" class="preset-btn" onclick="fillSample('{{ label }}')">
-            Isi Sampel {{ label }}
-          </button>
-          {% endfor %}
-        </div>
-
-        <form id="predict-form">
-          <div class="form-grid">
-            {% for col in feature_names %}
-            <div class="field">
-              <label for="{{ col }}">{{ col }}</label>
-              <input
-                type="number"
-                step="any"
-                id="{{ col }}"
-                name="{{ col }}"
-                value="{{ feature_stats[col]['mean'] }}"
-                required
-              >
-              <small>Range: {{ feature_stats[col]['min'] }} - {{ feature_stats[col]['max'] }}</small>
+    <div id="panel-image" class="panel">
+      <div class="grid">
+        <div class="card">
+          <h2>Image Classification (Rock - Paper - Scissors)</h2>
+          <p class="meta-text">Upload gambar tangan (PNG/JPG). Server mengonversi ke RGB dan resize ke 224x224 piksel.</p>
+          <form id="form-image">
+            <div class="field" style="margin-top: 12px;">
+              <label for="image-file">Pilih File Gambar</label>
+              <input type="file" id="image-file" name="image" accept=".png,.jpg,.jpeg" required>
             </div>
+            <div class="preview-box">
+              <span id="image-placeholder" class="meta-text">Pratinjau gambar akan tampil di sini.</span>
+              <img id="image-preview" alt="Pratinjau gambar input">
+            </div>
+            <button type="submit" id="btn-image" class="submit-btn">Prediksi Gambar</button>
+          </form>
+          <div id="err-image" class="error-msg"></div>
+        </div>
+        <div class="card">
+          <h2>Hasil Prediksi</h2>
+          <div class="result-box">
+            <div class="result-label">Kelas Prediksi</div>
+            <div id="cls-image" class="result-value">-</div>
+            <div id="conf-image" class="meta-text">Confidence: -</div>
+          </div>
+          <div id="bars-image"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-text" class="panel">
+      <div class="grid">
+        <div class="card">
+          <h2>Text Sentiment Classification (BERT)</h2>
+          <p class="meta-text">Masukkan ulasan produk berbahasa Inggris (maksimal 128 token).</p>
+          <div class="preset-bar" style="margin-top: 12px;">
+            {% for label, sample in text_presets.items() %}
+            <button type="button" class="preset-btn" onclick="fillTextPreset('{{ label }}')">{{ label }}</button>
             {% endfor %}
           </div>
-          <button type="submit" class="submit-btn">Prediksi Kultivar Wine</button>
-        </form>
-        <div id="error-msg" class="error-msg"></div>
-      </div>
-
-      <div class="card">
-        <h2>Hasil Prediksi</h2>
-        <div class="result-box">
-          <div class="result-label">Kelas Prediksi</div>
-          <div id="pred-class" class="result-value">-</div>
-          <div id="pred-conf" style="font-size:13px; color:#4b5563; margin-top:4px;">Confidence: -</div>
+          <form id="form-text">
+            <div class="field">
+              <label for="text-input">Teks Ulasan</label>
+              <textarea id="text-input" rows="5" placeholder="Tulis ulasan produk di sini..." required></textarea>
+            </div>
+            <button type="submit" id="btn-text" class="submit-btn">Prediksi Sentimen</button>
+          </form>
+          <div id="err-text" class="error-msg"></div>
         </div>
-        <div id="prob-bars"></div>
+        <div class="card">
+          <h2>Hasil Prediksi</h2>
+          <div class="result-box">
+            <div class="result-label">Sentimen Prediksi</div>
+            <div id="cls-text" class="result-value">-</div>
+            <div id="conf-text" class="meta-text">Confidence: -</div>
+          </div>
+          <div id="bars-text"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-tabular" class="panel">
+      <div class="grid">
+        <div class="card">
+          <h2>Tabular Classification (Adult Income - TabNet)</h2>
+          <div class="preset-bar">
+            {% for label in tabular_presets.keys() %}
+            <button type="button" class="preset-btn" onclick="fillTabularPreset('{{ label }}')">{{ label }}</button>
+            {% endfor %}
+          </div>
+          <form id="form-tabular">
+            <div class="form-grid">
+              {% for f in tabular_fields %}
+              <div class="field">
+                <label for="tab-{{ f['name'] }}">{{ f['name'] }}</label>
+                {% if f['kind'] == 'select' %}
+                <select id="tab-{{ f['name'] }}" name="{{ f['name'] }}">
+                  {% for opt in f['options'] %}
+                  <option value="{{ opt }}">{{ opt }}</option>
+                  {% endfor %}
+                </select>
+                {% else %}
+                <input type="number" step="1" id="tab-{{ f['name'] }}" name="{{ f['name'] }}" value="0" required>
+                {% endif %}
+              </div>
+              {% endfor %}
+            </div>
+            <button type="submit" id="btn-tabular" class="submit-btn">Prediksi Pendapatan</button>
+          </form>
+          <div id="err-tabular" class="error-msg"></div>
+        </div>
+        <div class="card">
+          <h2>Hasil Prediksi</h2>
+          <div class="result-box">
+            <div class="result-label">Kategori Income</div>
+            <div id="cls-tabular" class="result-value">-</div>
+            <div id="conf-tabular" class="meta-text">Confidence: -</div>
+          </div>
+          <div id="bars-tabular"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-extra" class="panel">
+      <div class="grid">
+        <div class="card">
+          <h2>Extra Model - Klasifikasi Kultivar Wine</h2>
+          {% if extra %}
+          <div class="preset-bar">
+            {% for label in extra["target_names"] %}
+            <button type="button" class="preset-btn" onclick="fillWineSample('{{ label }}')">Isi Sampel {{ label }}</button>
+            {% endfor %}
+          </div>
+          <form id="form-extra">
+            <div class="form-grid">
+              {% for col in extra["feature_names"] %}
+              <div class="field">
+                <label for="wine-{{ col }}">{{ col }}</label>
+                <input
+                  type="number"
+                  step="any"
+                  id="wine-{{ col }}"
+                  name="{{ col }}"
+                  value="{{ extra['feature_stats'][col]['mean'] }}"
+                  required
+                >
+                <small>Range: {{ extra['feature_stats'][col]['min'] }} - {{ extra['feature_stats'][col]['max'] }}</small>
+              </div>
+              {% endfor %}
+            </div>
+            <button type="submit" id="btn-extra" class="submit-btn">Prediksi Kultivar Wine</button>
+          </form>
+          {% else %}
+          <p class="meta-text">Jalankan <code>pdm run train-extra</code> terlebih dahulu untuk melatih Extra Model.</p>
+          {% endif %}
+          <div id="err-extra" class="error-msg"></div>
+        </div>
+        <div class="card">
+          <h2>Hasil Prediksi</h2>
+          <div class="result-box">
+            <div class="result-label">Kultivar Prediksi</div>
+            <div id="cls-extra" class="result-value">-</div>
+            <div id="conf-extra" class="meta-text">Confidence: -</div>
+          </div>
+          <div id="bars-extra"></div>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
-    const SAMPLES = {{ samples | tojson }};
-    const FEATURE_NAMES = {{ feature_names | tojson }};
+    const TEXT_PRESETS = {{ text_presets | tojson }};
+    const TABULAR_PRESETS = {{ tabular_presets | tojson }};
+    const TABULAR_FIELDS = {{ tabular_fields | tojson }};
+    const WINE_SAMPLES = {{ (extra["samples"] if extra else {}) | tojson }};
+    const WINE_FEATURES = {{ (extra["feature_names"] if extra else []) | tojson }};
 
-    function fillSample(label) {
-      const sample = SAMPLES[label];
-      if (!sample) return;
-      for (const col of FEATURE_NAMES) {
-        const input = document.getElementById(col);
-        if (input && sample[col] !== undefined) {
-          input.value = sample[col];
+    function switchTab(name, btn) {
+      document.querySelectorAll(".panel").forEach((el) => el.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach((el) => el.classList.remove("active"));
+      document.getElementById("panel-" + name).classList.add("active");
+      btn.classList.add("active");
+    }
+
+    function fillTextPreset(label) {
+      if (TEXT_PRESETS[label]) {
+        document.getElementById("text-input").value = TEXT_PRESETS[label];
+      }
+    }
+
+    function fillTabularPreset(label) {
+      const preset = TABULAR_PRESETS[label];
+      if (!preset) return;
+      for (const f of TABULAR_FIELDS) {
+        const el = document.getElementById("tab-" + f.name);
+        if (el && preset[f.name] !== undefined) {
+          el.value = preset[f.name];
         }
       }
     }
 
-    document.getElementById("predict-form").addEventListener("submit", async function (e) {
-      e.preventDefault();
-      const errBox = document.getElementById("error-msg");
-      errBox.style.display = "none";
-
-      const payload = {};
-      for (const col of FEATURE_NAMES) {
-        payload[col] = parseFloat(document.getElementById(col).value);
+    function fillWineSample(label) {
+      const sample = WINE_SAMPLES[label];
+      if (!sample) return;
+      for (const col of WINE_FEATURES) {
+        const el = document.getElementById("wine-" + col);
+        if (el && sample[col] !== undefined) {
+          el.value = sample[col];
+        }
       }
+    }
+
+    function renderResult(prefix, data) {
+      document.getElementById("cls-" + prefix).textContent = data.predicted_class;
+      document.getElementById("conf-" + prefix).textContent = "Confidence: " + data.confidence + "%";
+      const container = document.getElementById("bars-" + prefix);
+      container.innerHTML = "";
+      data.probabilities.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "prob-row";
+        row.innerHTML = `
+          <div class="prob-head">
+            <span>${item.label}</span>
+            <strong>${item.probability}%</strong>
+          </div>
+          <div class="prob-track">
+            <div class="prob-fill" style="width: ${item.probability}%"></div>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    async function postPrediction(url, fetchOptions, prefix) {
+      const errBox = document.getElementById("err-" + prefix);
+      const btn = document.getElementById("btn-" + prefix);
+      const origText = btn.textContent;
+      errBox.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "Memproses...";
 
       try {
-        const res = await fetch("/predict", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
+        const res = await fetch(url, fetchOptions);
         const data = await res.json();
         if (!res.ok) {
           errBox.textContent = data.error || "Terjadi kesalahan saat prediksi.";
           errBox.style.display = "block";
           return;
         }
-
-        document.getElementById("pred-class").textContent = data.predicted_class;
-        document.getElementById("pred-conf").textContent = "Confidence: " + data.confidence + "%";
-
-        const barsContainer = document.getElementById("prob-bars");
-        barsContainer.innerHTML = "";
-        data.probabilities.forEach((item) => {
-          const row = document.createElement("div");
-          row.className = "prob-row";
-          row.innerHTML = `
-            <div class="prob-head">
-              <span>${item.label}</span>
-              <strong>${item.probability}%</strong>
-            </div>
-            <div class="prob-track">
-              <div class="prob-fill" style="width: ${item.probability}%"></div>
-            </div>
-          `;
-          barsContainer.appendChild(row);
-        });
+        renderResult(prefix, data);
       } catch (err) {
         errBox.textContent = "Gagal terhubung ke server Flask.";
         errBox.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+
+    document.getElementById("image-file").addEventListener("change", function (e) {
+      const file = e.target.files[0];
+      const img = document.getElementById("image-preview");
+      const ph = document.getElementById("image-placeholder");
+      if (file) {
+        img.src = URL.createObjectURL(file);
+        img.style.display = "block";
+        ph.style.display = "none";
       }
     });
+
+    document.getElementById("form-image").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const fileInput = document.getElementById("image-file");
+      const formData = new FormData();
+      if (fileInput.files[0]) {
+        formData.append("image", fileInput.files[0]);
+      }
+      postPrediction("/predict/image", { method: "POST", body: formData }, "image");
+    });
+
+    document.getElementById("form-text").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const text = document.getElementById("text-input").value;
+      postPrediction(
+        "/predict/text",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        },
+        "text"
+      );
+    });
+
+    document.getElementById("form-tabular").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const payload = {};
+      for (const f of TABULAR_FIELDS) {
+        const val = document.getElementById("tab-" + f.name).value;
+        payload[f.name] = f.kind === "number" ? parseFloat(val) : val;
+      }
+      postPrediction(
+        "/predict/tabular",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+        "tabular"
+      );
+    });
+
+    const extraForm = document.getElementById("form-extra");
+    if (extraForm) {
+      extraForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        const payload = {};
+        for (const col of WINE_FEATURES) {
+          payload[col] = parseFloat(document.getElementById("wine-" + col).value);
+        }
+        postPrediction(
+          "/predict/extra",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          },
+          "extra"
+        );
+      });
+    }
+
+    fillTabularPreset(Object.keys(TABULAR_PRESETS)[0]);
   </script>
 </body>
 </html>

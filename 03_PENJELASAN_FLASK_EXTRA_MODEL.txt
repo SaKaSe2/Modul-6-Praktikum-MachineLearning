@@ -1,10 +1,10 @@
-PENJELASAN MODUL 6 - BAGIAN 3: EXTRA MODEL MENGGUNAKAN FLASK
+PENJELASAN MODUL 6 - BAGIAN 3: EXTRA MODEL WINE DAN FRONTEND WEB FLASK
 
-Berdasarkan aturan Modul 6, bagian Extra Model (bobot 15%) wajib memenuhi dua syarat:
-1) Menggunakan dataset baru di luar tiga dataset Modul 5.
-2) Menggunakan framework deployment di luar Streamlit (dipilih Flask).
+Berdasarkan aturan Modul 6:
+- Bagian wajib (30%): dashboard mengintegrasikan 3 model Modul 5 (Image, Text, Tabular).
+- Bagian Extra Model (15%): dataset baru di luar Modul 5 menggunakan framework di luar Streamlit (semuanya digabung ke satu dashboard web Flask).
 
-1. DATASET DAN PIPELINE TRAINING
+1. DATASET DAN PIPELINE TRAINING EXTRA MODEL (WINE)
 File: ml-deployment-dashboard/src/train_extra.py
 - Dataset: Wine Dataset (`load_wine`), 178 sampel, 13 fitur kimia numerik, 3 kelas (`Cultivar 1`, `Cultivar 2`, `Cultivar 3`). Data disimpan juga ke `data/extra_dataset.csv`.
 
@@ -40,48 +40,53 @@ Potongan Kode Penting -> File: ml-deployment-dashboard/src/train_extra.py (baris
     joblib.dump(artifact, out_path)                               => menyimpan dictionary model dan statistik ke file .pkl
 ```
 
-2. BACKEND FLASK DAN REST API
+2. ENDPOINT EXTRA MODEL DAN HALAMAN UTAMA FLASK
 File: ml-deployment-dashboard/src/flask_app.py
-- `Flask`: micro web framework Python yang memisahkan backend (logika API) dan frontend (HTML/CSS/JS). Server berjalan di `127.0.0.1:5000`.
 
-Potongan Kode Penting -> File: ml-deployment-dashboard/src/flask_app.py (baris 23-70)
+Potongan Kode Penting -> File: ml-deployment-dashboard/src/flask_app.py (baris 222-245 dan 328-352)
 ```python
-ARTIFACT = load_artifact()                                        => memuat extra_model_flask.pkl sekali saja saat server Flask pertama menyala
-
-@app.route("/", methods=["GET"])                                  => endpoint halaman utama untuk menampilkan antarmuka web
+@app.route("/", methods=["GET"])                                  => endpoint halaman utama dashboard Flask
 def index():
-    return render_template("index.html", ...)                     => merender file HTML sambil mengirim preset sampel dan statistik fitur
-
-@app.route("/predict", methods=["POST"])                          => endpoint REST API yang menerima request JSON berisi 13 fitur kimia
-def predict():
-    payload = request.get_json(silent=True) or {}                 => membaca payload JSON (format data teks key-value) yang dikirim browser
+    status = check_artifacts()                                    => cek kesiapan keempat model tanpa memuat model berat ke RAM
+    extra = get_extra_artifact() if status["extra"] else None
     ...
-    input_df = pd.DataFrame([values], columns=feature_names)      => menyusun 13 angka input ke DataFrame sesuai urutan kolom training
-    pred_idx = int(pipeline.predict(input_df)[0])                 => otomatis menjalankan StandardScaler lalu memprediksi kelas kultivar
-    probs = pipeline.predict_proba(input_df)[0]                   => menghitung persentase keyakinan untuk ketiga kelas
-
-    return jsonify(                                               => mengirim hasil prediksi kembali ke browser dalam format JSON
-        {
-            "predicted_class": target_names[pred_idx],
-            "confidence": round(float(probs[pred_idx]) * 100, 2),
-            "probabilities": prob_list,
-        }
-    )
+    return render_template("index.html", status=status, ...)      => merender UI multi-tab dan mengirim preset + opsi dropdown ke HTML
+```
+```python
+@app.route("/predict/extra", methods=["POST"])                    => endpoint REST API prediksi kultivar Wine
+@app.route("/predict", methods=["POST"])
+def predict_extra():
+    ...
+    input_df = pd.DataFrame([values], columns=feature_names)      => susun 13 angka input sesuai urutan fitur training
+    probs = pipeline.predict_proba(input_df)[0]                   => otomatis menjalankan StandardScaler lalu memprediksi kelas kultivar
+    return jsonify(build_prediction_response(target_names, probs)) => mengembalikan hasil JSON ke JavaScript browser
 ```
 
-3. FRONTEND WEB DAN FETCH API
+3. FRONTEND MULTI-TAB DAN FETCH API TERPADU
 File: ml-deployment-dashboard/src/templates/index.html
+Frontend dibangun dengan HTML/CSS/JavaScript murni berisi 5 tab: Ringkasan, Image (MobileNetV2), Text (BERT), Tabular (TabNet), dan Extra Model (Wine). Untuk menjaga kode bersih, keempat form memakai dua fungsi helper bersama: `renderResult()` dan `postPrediction()`.
 
-Potongan Kode Penting -> File: ml-deployment-dashboard/src/templates/index.html (baris 265-279)
+Potongan Kode Penting -> File: ml-deployment-dashboard/src/templates/index.html (baris 446-451 dan 481-528)
 ```javascript
-      try {
-        const res = await fetch("/predict", {                     => Fetch API: mengirim HTTP POST secara asynchronous tanpa me-reload halaman
-          method: "POST",
-          headers: { "Content-Type": "application/json" },        => memberi tahu Flask bahwa isi kiriman berformat JSON
-          body: JSON.stringify(payload),                          => mengubah objek input JavaScript menjadi string JSON
-        });
-        const data = await res.json();                            => mengurai respons JSON (predicted_class, confidence, probabilities) dari Flask
-        ...
-        document.getElementById("pred-class").textContent = data.predicted_class; => menampilkan nama kelas prediksi ke HTML
-        document.getElementById("pred-conf").textContent = "Confidence: " + data.confidence + "%"; => menampilkan persentase keyakinan
+    function switchTab(name, btn) {                               => berpindah antar tab 4 model tanpa me-reload halaman
+      document.querySelectorAll(".panel").forEach((el) => el.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach((el) => el.classList.remove("active"));
+      document.getElementById("panel-" + name).classList.add("active");
+      btn.classList.add("active");
+    }
+```
+```javascript
+    function renderResult(prefix, data) {                         => helper bersama menampilkan kelas prediksi & bar probabilitas tiap tab
+      document.getElementById("cls-" + prefix).textContent = data.predicted_class;
+      document.getElementById("conf-" + prefix).textContent = "Confidence: " + data.confidence + "%";
+      ...
+    }
+
+    async function postPrediction(url, fetchOptions, prefix) {    => Fetch API: mengirim HTTP POST ke endpoint Flask secara asynchronous
+      ...
+      const res = await fetch(url, fetchOptions);                 => kirim data (FormData gambar atau JSON teks/tabular/wine) tanpa reload halaman
+      const data = await res.json();                              => membaca balasan JSON dari backend Flask
+      ...
+      renderResult(prefix, data);                                 => langsung perbarui kotak hasil dan bar probabilitas di tab terkait
+    }
 ```

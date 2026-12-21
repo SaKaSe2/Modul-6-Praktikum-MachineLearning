@@ -1,0 +1,117 @@
+PENJELASAN MODUL 6 - BAGIAN 2: 3 MODEL MODUL 5 DI BACKEND FLASK
+
+File backend utama: ml-deployment-dashboard/src/flask_app.py
+Tujuan: Men-deploy tiga model Transfer Learning dari Modul 5 (Citra, Teks, Tabular) lewat REST API Flask dengan lazy caching di RAM.
+
+1. KONSEP LAZY CACHING DAN HELPER RESPONS JSON
+- Lazy Loading (`_MODEL_CACHE`): model berat (TensorFlow/PyTorch/TabNet) tidak dimuat saat server baru menyala agar startup Flask cepat (< 1 detik). Model baru dimuat saat endpoint-nya pertama kali dipanggil, lalu disimpan di dictionary `_MODEL_CACHE` supaya prediksi berikutnya instan.
+- `build_prediction_response()`: fungsi helper tunggal untuk memformat output `predicted_class`, `confidence`, dan `probabilities` dalam format JSON.
+
+Potongan Kode Penting -> File: ml-deployment-dashboard/src/flask_app.py (baris 87-98)
+```python
+def build_prediction_response(class_names: list[str], probs: np.ndarray) -> dict[str, Any]:
+    pred_idx = int(np.argmax(probs))                      => mengambil indeks kelas dengan probabilitas tertinggi
+    prob_list = [                                         => menyusun daftar probabilitas semua kelas untuk bar chart HTML
+        {"label": label, "probability": round(float(prob) * 100, 2)}
+        for label, prob in zip(class_names, probs)
+    ]
+    return {
+        "predicted_class": class_names[pred_idx],         => nama kelas pemenang prediksi
+        "confidence": round(float(probs[pred_idx]) * 100, 2), => persentase keyakinan prediksi
+        "probabilities": prob_list,
+    }
+```
+
+2. MODEL 1 - KLASIFIKASI CITRA (MobileNetV2)
+File di models/: `image_model.keras` dan `image_classes.json` (kelas: paper, rock, scissors).
+
+Potongan Kode Penting -> File: ml-deployment-dashboard/src/flask_app.py (baris 101-152 dan 248-265)
+```python
+def get_image_model():
+    if "image" in _MODEL_CACHE:                           => mengembalikan model langsung dari RAM jika sudah pernah dimuat
+        return _MODEL_CACHE["image"]
+    ...
+    try:
+        model = keras.models.load_model(
+            model_path,
+            custom_objects={"preprocess_input": preprocess_input}, => mendaftarkan fungsi normalisasi [-1, 1] milik MobileNetV2
+            safe_mode=False,                              => mengizinkan layer Lambda dimuat
+        )
+    except (TypeError, ValueError):                       => fallback bila versi Keras Colab lebih baru dari lokal (3.12.4)
+        base_model = MobileNetV2(weights=None, include_top=False, input_shape=img_size + (3,))
+        ...
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            weights_path = Path(tmp_dir) / "model.weights.h5"
+            with zipfile.ZipFile(model_path, "r") as z:   => mengambil bobot terlatih model.weights.h5 dari dalam arsip .keras
+                weights_path.write_bytes(z.read("model.weights.h5"))
+            model.load_weights(weights_path)              => menyuntikkan bobot terlatih ke arsitektur lokal
+    _MODEL_CACHE["image"] = (model, class_names)
+    return _MODEL_CACHE["image"]
+```
+```python
+@app.route("/predict/image", methods=["POST"])          => endpoint menerima upload file gambar dari FormData browser
+def predict_image():
+    ...
+    file = request.files.get("image")                     => mengambil file unggahan dengan key 'image'
+    ...
+    img = Image.open(file.stream).convert("RGB").resize((224, 224)) => ubah ke 3 channel RGB dan resize ke 224x224 piksel
+    model, class_names = get_image_model()
+    img_array = np.expand_dims(np.asarray(img, dtype="float32"), axis=0) => tambah dimensi batch jadi (1, 224, 224, 3)
+    probs = model.predict(img_array, verbose=0)[0]        => menjalankan inferensi untuk mendapat probabilitas 3 kelas
+    return jsonify(build_prediction_response(class_names, probs))
+```
+
+3. MODEL 2 - ANALISIS SENTIMEN TEKS (BERT)
+File di models/: `bert_sentiment/` (`tf_model.h5`, config, tokenizer) dan `text_classes.json` (kelas: negative, neutral, positive).
+
+Potongan Kode Penting -> File: ml-deployment-dashboard/src/flask_app.py (baris 155-177 dan 268-292)
+```python
+def get_text_model():
+    if "text" in _MODEL_CACHE:                            => cache model BERT dan tokenizer di RAM
+        return _MODEL_CACHE["text"]
+    ...
+    tokenizer = AutoTokenizer.from_pretrained(str(bert_dir)) => memuat kamus kosakata (vocabulary) BERT
+    ...
+    model = AutoModelForSequenceClassification.from_pretrained(str(bert_dir), from_tf=True) => konversi bobot tf_model.h5 ke PyTorch (butuh tf_keras)
+    model.eval()                                          => aktifkan mode evaluasi (matikan Dropout agar hasil konsisten)
+```
+```python
+@app.route("/predict/text", methods=["POST"])
+def predict_text():
+    ...
+    payload = request.get_json(silent=True) or {}         => membaca teks JSON yang dikirim browser
+    text = str(payload.get("text", "")).strip()
+    ...
+    enc = tokenizer(
+        text, truncation=True, padding="max_length", max_length=128, return_tensors="pt" => seragamkan panjang jadi 128 token tensor PyTorch
+    )
+    with torch.no_grad():                                 => matikan perhitungan gradien karena hanya inferensi (hemat RAM & cepat)
+        logits = model(**enc).logits                      => ambil skor mentah keluaran layer klasifikasi BERT
+        probs = torch.softmax(logits, dim=1).squeeze(0).numpy() => ubah logits menjadi probabilitas 3 kelas sentimen
+    return jsonify(build_prediction_response(class_names, probs))
+```
+
+4. MODEL 3 - KLASIFIKASI DATA TABULAR (TabNet)
+File di models/: `tabnet_model.zip`, `tabnet_encoders.pkl`, `tabnet_scaler.pkl`, `tabnet_features.pkl` (kelas: <=50K, >50K dari Adult Income yang saat training di Modul 5 diseimbangkan memakai SMOTE).
+- `SMOTE` (Synthetic Minority Over-sampling Technique): teknik penyeimbang kelas minoritas saat training, tidak dijalankan saat prediksi.
+
+Potongan Kode Penting -> File: ml-deployment-dashboard/src/flask_app.py (baris 190-204 dan 295-325)
+```python
+def get_tabular_model():
+    ...
+    encoders, feature_cols = get_tabular_metadata()       => ambil LabelEncoder kategori dan urutan kolom training
+    scaler = joblib.load(MODEL_DIR / "tabnet_scaler.pkl") => ambil StandardScaler (mean & standar deviasi training)
+    clf = TabNetClassifier()
+    clf.load_model(str(MODEL_DIR / "tabnet_model.zip"))   => memuat model TabNet terlatih dari arsip zip
+```
+```python
+@app.route("/predict/tabular", methods=["POST"])
+def predict_tabular():
+    ...
+    row_df = pd.DataFrame([row], columns=feature_cols)    => susun input sesuai urutan persis feature_cols training
+    for col, encoder in encoders.items():
+        row_df[col] = encoder.transform(row_df[col])      => ubah teks kategori ke angka memakai pemetaan training
+    X_scaled = scaler.transform(row_df.values)            => normalkan skala angka memakai skala training
+    probs = clf.predict_proba(X_scaled)[0]                => hitung probabilitas kelas <=50K dan >50K
+    return jsonify(build_prediction_response(TABULAR_CLASS_NAMES, probs))
+```

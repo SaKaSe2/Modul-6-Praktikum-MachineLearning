@@ -1,20 +1,19 @@
 PENJELASAN MODUL 6 - BAGIAN 1: PDM, VIRTUAL ENVIRONMENT, DAN SERIALISASI (PROYEK ASSIGNMENT)
 
-Proyek Assignment: Modul_6/ml-deployment-dashboard
+Proyek Assignment: Modul_6/ml-deployment-dashboard (Full Flask)
 
 1. APA ITU PDM DAN VIRTUAL ENVIRONMENT?
 - PDM (Python Development Manager): alat manajemen paket dan proyek Python modern, fungsinya mirip npm di Node.js atau Composer di PHP.
-- Virtual Environment (.venv): folder lingkungan Python terisolasi khusus untuk satu proyek. Tujuannya agar versi library antar-proyek (seperti TensorFlow, PyTorch, Streamlit, dan Flask di proyek ini) tidak saling bentrok dengan Python bawaan sistem.
+- Virtual Environment (.venv): folder lingkungan Python terisolasi khusus untuk satu proyek. Tujuannya agar versi library antar-proyek (seperti TensorFlow, PyTorch, dan Flask di proyek ini) tidak saling bentrok dengan Python bawaan sistem.
 - pyproject.toml: file konfigurasi utama proyek yang mencatat nama proyek, syarat versi Python (`==3.10.*`), daftar library (dependencies), dan shortcut perintah.
 - [tool.pdm.scripts]: bagian di dalam pyproject.toml yang mendefinisikan alias perintah untuk proyek assignment.
 
-Potongan Kode Penting -> File: ml-deployment-dashboard/pyproject.toml (baris 1-28)
+Potongan Kode Penting -> File: ml-deployment-dashboard/pyproject.toml (baris 1-27)
 ```toml
 [project]
 name = "ml-deployment-dashboard"  => nama identitas proyek PDM
 requires-python = "==3.10.*"      => mengunci versi Python ke 3.10 agar seluruh library ML kompatibel
 dependencies = [
-    "streamlit>=1.57.0",          => framework web dashboard utama (3 model Modul 5)
     "tensorflow>=2.21.0",         => backend untuk menjalankan model citra MobileNetV2
     "torch>=2.9.1",               => backend PyTorch untuk inferensi model teks BERT
     "transformers>=4.48.3,<5",    => library HuggingFace untuk load tokenizer dan BERT
@@ -22,13 +21,13 @@ dependencies = [
     "pytorch-tabnet>=4.1.0",      => library model neural network TabNet untuk data tabular
     "scikit-learn>=1.7.2",        => menyediakan Pipeline, StandardScaler, LabelEncoder, RandomForest, dan dataset Wine
     "joblib>=1.5.3",              => library serialisasi untuk save dan load file .pkl
-    "flask>=2.2.3",               => micro web framework backend untuk Extra Model
+    "flask>=2.2.3",               => micro web framework backend utama untuk seluruh model
 ]
 
 [tool.pdm.scripts]
-start = "streamlit run src/app.py"       => shortcut perintah `pdm run start` untuk menyalakan Streamlit
-train-extra = "python src/train_extra.py" => shortcut perintah `pdm run train-extra` untuk melatih Extra Model Wine
-flask-app = "python src/flask_app.py"     => shortcut perintah `pdm run flask-app` untuk menyalakan server Flask
+start = "python src/flask_app.py"       => shortcut `pdm run start` menyalakan server web Flask via Python .venv
+train-extra = "python src/train_extra.py" => shortcut `pdm run train-extra` melatih ulang Extra Model Wine
+flask-app = "python src/flask_app.py"   => alias tambahan menuju server Flask yang sama
 ```
 
 2. KENAPA PREPROCESSING DAN MODEL HARUS DISIMPAN?
@@ -38,9 +37,9 @@ Dalam deployment, fase training (melatih model) dipisah dari fase inference (mem
 - Aturan wajib: objek preprocessing (seperti LabelEncoder dan StandardScaler) HARUS ikut disimpan dan dimuat ulang saat deployment. Input baru dari user wajib ditransformasi memakai pemetaan label, nilai rata-rata (mean), dan standar deviasi yang persis sama dengan saat training; kalau membuat scaler baru dari satu input user, skalanya pasti melenceng atau gagal diprediksi.
 
 3. PENGECEKAN ARTEFAK DI FOLDER models/
-Semua hasil export training disimpan di `ml-deployment-dashboard/models/` dan dicek otomatis oleh fungsi `check_artifacts()`.
+Semua hasil export training disimpan di `ml-deployment-dashboard/models/` dan dicek otomatis oleh `check_artifacts()`.
 
-Potongan Kode Penting -> File: ml-deployment-dashboard/src/app.py (baris 22-38)
+Potongan Kode Penting -> File: ml-deployment-dashboard/src/flask_app.py (baris 67-84)
 ```python
 def check_artifacts() -> dict[str, bool]:
     bert_dir = MODEL_DIR / "bert_sentiment"
@@ -49,7 +48,7 @@ def check_artifacts() -> dict[str, bool]:
         or (bert_dir / "pytorch_model.bin").exists()
         or (bert_dir / "tf_model.h5").exists()
     )
-    return {                                            => mengembalikan status True/False agar sidebar bisa memberi peringatan jika ada file kurang
+    return {                                            => mengembalikan status True/False agar tab Ringkasan menampilkan status artefak
         "image": (MODEL_DIR / "image_model.keras").exists()
         and (MODEL_DIR / "image_classes.json").exists(),
         "text": bert_ready and (MODEL_DIR / "text_classes.json").exists(),
@@ -57,6 +56,6 @@ def check_artifacts() -> dict[str, bool]:
         and (MODEL_DIR / "tabnet_encoders.pkl").exists()
         and (MODEL_DIR / "tabnet_scaler.pkl").exists()
         and (MODEL_DIR / "tabnet_features.pkl").exists(),
-        "extra_flask": (MODEL_DIR / "extra_model_flask.pkl").exists(),
+        "extra": (MODEL_DIR / "extra_model_flask.pkl").exists(),
     }
 ```

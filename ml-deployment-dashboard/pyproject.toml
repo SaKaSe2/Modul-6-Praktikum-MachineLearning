@@ -1,9 +1,8 @@
 [project]
 name = "ml-deployment-dashboard"
 version = "0.1.0"
-description = "Web model deployment dashboard for Module 6 Lab Assignment (Streamlit + Flask)"
+description = "Web model deployment dashboard for Module 6 Lab Assignment (Flask)"
 dependencies = [
-    "streamlit>=1.57.0",
     "tensorflow>=2.21.0",
     "torch>=2.9.1",
     "transformers>=4.48.3,<5",
@@ -23,6 +22,6 @@ license = "MIT"
 distribution = false
 
 [tool.pdm.scripts]
-start = "streamlit run src/app.py"
+start = "python src/flask_app.py"
 train-extra = "python src/train_extra.py"
 flask-app = "python src/flask_app.py"

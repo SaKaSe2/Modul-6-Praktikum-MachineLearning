@@ -1,63 +1,62 @@
 PENJELASAN MODUL 6 - BAGIAN 4: PERBANDINGAN DEPLOYMENT, CARA JALAN, DAN TANYA JAWAB DEMO
 
 1. PERBANDINGAN FRAMEWORK DEPLOYMENT (SESUAI MODUL 6)
-A. Streamlit (Dipakai untuk 3 Model Modul 5 -> src/app.py)
-- Cara kerja: menulis UI langsung dengan skrip Python murni (st.button, st.file_uploader), tanpa menulis HTML/CSS/JS.
-- Kelebihan: sangat cepat untuk prototipe dan dashboard data science, sudah ada fitur caching model (@st.cache_resource).
-- Kekurangan: kustomisasi tata letak terbatas dan setiap interaksi me-rerun script Python dari atas (kecuali dibungkus form atau cache).
+A. Flask (Dipilih untuk seluruh Dashboard Assignment -> src/flask_app.py + src/templates/index.html)
+- Cara kerja: micro-framework backend Python yang melayani halaman web HTML/CSS/JS dan endpoint REST API (`/predict/image`, `/predict/text`, `/predict/tabular`, `/predict/extra`) berformat JSON.
+- Kelebihan: fleksibilitas penuh pada desain UI multi-tab, memisahkan logika API backend dengan frontend, serta siap terhubung ke aplikasi lain (web/mobile) lewat REST API.
+- Kekurangan: harus menulis HTML, CSS, JavaScript, dan endpoint routing sendiri secara manual.
 
-B. Flask (Dipakai untuk Extra Model Wine -> src/flask_app.py + src/templates/index.html)
-- Cara kerja: micro-framework backend Python yang melayani halaman HTML/CSS/JS dan endpoint REST API (/predict berformat JSON).
-- Kelebihan: sangat fleksibel, arsitektur frontend-backend terpisah, cocok dijadikan layanan API produksi yang bisa diakses aplikasi web maupun mobile.
-- Kekurangan: harus menulis kode HTML, CSS, dan JavaScript sendiri secara manual.
+B. Streamlit (Pembanding di Modul 6)
+- Cara kerja: membuat UI langsung dari script Python (`st.button`, `st.file_uploader`) tanpa HTML/CSS/JS.
+- Kelebihan: paling cepat untuk membuat prototipe sederhana dengan kode Python saja.
+- Kekurangan: tata letak terbatas komponen bawaan, me-rerun script dari atas tiap interaksi, dan tidak menyediakan REST API terstruktur untuk aplikasi lain.
 
 C. TensorFlow.js (Pembanding di Modul 6)
-- Cara kerja: menjalankan model langsung di browser client menggunakan JavaScript (WebGL/CPU), model perlu dikonversi ke format web (model.json + file bobot shard).
-- Kelebihan: tidak butuh server backend untuk komputasi inferensi (zero server latency setelah model terunduh) dan privasi data terjaga karena gambar/teks tidak dikirim ke server.
-- Kekurangan: terbatas oleh kapasitas RAM dan GPU perangkat user, serta ukuran file model berat bisa memperlambat loading awal halaman.
+- Cara kerja: menjalankan model langsung di browser client menggunakan JavaScript (WebGL/CPU) setelah model dikonversi ke format web (`model.json` + shard bobot).
+- Kelebihan: tidak butuh server Python saat inferensi dan privasi data tinggi karena data tetap di perangkat user.
+- Kekurangan: model besar seperti BERT (400+ MB) terlalu berat diunduh dan dijalankan oleh RAM browser client.
 
 2. PERINTAH MENJALANKAN SAAT DEMO PRAKTIKUM
-Penting: perintah `pdm run` HARUS dijalankan dari dalam folder `ml-deployment-dashboard` yang memiliki file `pyproject.toml`, bukan dari folder luar.
+Penting: perintah `pdm run` HARUS dijalankan dari dalam folder `ml-deployment-dashboard` yang memiliki file `pyproject.toml`.
 
-A. Menjalankan Dashboard Streamlit (3 Model Modul 5):
+Menyalakan Dashboard Web Flask (4 Model sekaligus: Image, Text, Tabular, Extra Wine):
 cd "C:\Semester 7\Praktikum\Machine Learning A\Modul_6\ml-deployment-dashboard"
 pdm run start
 
-B. Menjalankan Extra Model Flask (Wine Classifier):
-cd "C:\Semester 7\Praktikum\Machine Learning A\Modul_6\ml-deployment-dashboard"
-pdm run flask-app
+Lalu buka browser ke: http://127.0.0.1:5000
 
-(Jika ingin melatih ulang Extra Model sebelum menjalankan Flask, jalankan: `pdm run train-extra`)
+(Opsional jika ingin melatih ulang Extra Model Wine sebelum menyalakan server: `pdm run train-extra`)
 
 3. CONTOH PERTANYAAN, JAWABAN, DAN LOKASI KODE SAAT DEMO (BOBOT NILAI 45%)
 
+T: Kenapa memilih Flask dibanding Streamlit untuk Assignment?
+J: Flask memberi kontrol penuh atas desain tampilan multi-tab sekaligus menyediakan arsitektur REST API (4 endpoint `/predict/*` berformat JSON). Keempat model (3 model Modul 5 + Extra Model Wine) bisa diakses dalam satu aplikasi web yang ringan, tidak ada script rerun dari atas tiap klik seperti Streamlit, dan API-nya bisa dipakai aplikasi lain.
+Lokasi kode: `src/flask_app.py` (baris 222-352) dan `src/templates/index.html` (baris 502-528).
+
 T: Kenapa saat deploy file preprocessing (.pkl) dari training harus ikut dimuat?
-J: Karena input baru user wajib melewati transformasi yang persis sama dengan data training (pemetaan kategori LabelEncoder yang sama, urutan kolom fitur yang sama, serta rata-rata dan standar deviasi StandardScaler yang sama). Jika membuat scaler baru dari 1 input user, angkanya melenceng atau error.
-Lokasi kode: `load_tabular_model()` di `src/app.py` (baris 110-119) dan `render_tabular_page()` di `src/app.py` (baris 331-338).
+J: Karena input baru user wajib melewati transformasi yang persis sama dengan data training (pemetaan kategori `LabelEncoder`, urutan kolom `tabnet_features.pkl`, serta rata-rata dan standar deviasi `StandardScaler`). Jika membuat scaler baru dari 1 input user, skalanya melenceng atau gagal diprediksi.
+Lokasi kode: `get_tabular_model()` di `src/flask_app.py` (baris 190-204) dan `predict_tabular()` (baris 318-323).
 
-T: Apa fungsi `@st.cache_resource` di Streamlit?
-J: Streamlit mengeksekusi ulang seluruh script Python setiap kali user menekan tombol atau mengganti input. `@st.cache_resource` menyimpan model di memori RAM agar model hanya dimuat satu kali saat aplikasi pertama kali diakses, sehingga prediksi berikutnya instan.
-Lokasi kode: `src/app.py` pada fungsi `load_image_model()` (baris 41), `load_text_model()` (baris 91), dan `load_tabular_model()` (baris 110).
+T: Bagaimana Flask mencegah loading ulang model berat setiap kali user melakukan prediksi?
+J: Menggunakan pola lazy caching dengan dictionary global `_MODEL_CACHE`. Server Flask langsung menyala cepat saat startup; model baru dimuat ke RAM pada request pertama, lalu request berikutnya langsung memakai objek model yang sudah ada di `_MODEL_CACHE`.
+Lokasi kode: `_MODEL_CACHE` di `src/flask_app.py` (baris 21) serta pengecekan `if "..." in _MODEL_CACHE:` di `get_image_model()` (baris 103), `get_text_model()` (baris 157), dan `get_tabular_model()` (baris 192).
 
-T: Kenapa di app.py ada blok cadangan (fallback) memuat `model.weights.h5` untuk MobileNetV2?
-J: Model citra dilatih di Google Colab dengan versi Keras lebih baru dibanding Keras lokal (3.12.4), sehingga pembacaan langsung `.keras` gagal pada konfigurasi internal tertentu. Solusinya, arsitektur MobileNetV2 dibangun ulang persis sama di lokal lalu diisi bobotnya dari `model.weights.h5`.
-Lokasi kode: blok `except (TypeError, ValueError):` di `load_image_model()`, `src/app.py` (baris 59-88).
+T: Kenapa di `get_image_model()` ada blok cadangan (fallback) memuat `model.weights.h5` untuk MobileNetV2?
+J: Model citra dilatih di Google Colab dengan versi Keras lebih baru dibanding Keras lokal (3.12.4), sehingga pembacaan langsung `.keras` gagal pada konfigurasi internal tertentu. Solusinya, arsitektur MobileNetV2 dibangun ulang persis sama di lokal lalu diisi bobotnya dari `model.weights.h5` di dalam arsip `.keras`.
+Lokasi kode: blok `except (TypeError, ValueError):` di `get_image_model()`, `src/flask_app.py` (baris 121-149).
 
 T: Kenapa model BERT di proyek ini dimuat dengan `from_tf=True`?
 J: Karena model BERT pada Modul 5 dilatih memakai TensorFlow sehingga bobotnya berformat `tf_model.h5`. Flag `from_tf=True` (dibantu paket `tf_keras`) mengonversi bobot TensorFlow tersebut ke PyTorch secara otomatis saat dimuat.
-Lokasi kode: `load_text_model()` di `src/app.py` (baris 99-102).
+Lokasi kode: `get_text_model()` di `src/flask_app.py` (baris 169-170).
 
 T: Apa fungsi `torch.no_grad()` dan `softmax` saat prediksi teks BERT?
 J: `torch.no_grad()` mematikan perhitungan gradien karena sedang tahap prediksi (bukan training), sehingga lebih cepat dan hemat memori. `softmax` mengubah skor mentah keluaran model (`logits`) menjadi nilai probabilitas 0 sampai 100%.
-Lokasi kode: `render_text_page()` di `src/app.py` (baris 250-252).
+Lokasi kode: `predict_text()` di `src/flask_app.py` (baris 287-289).
 
-T: Apa kelebihan memakai `Pipeline` di Flask?
-J: `Pipeline` menyatukan `StandardScaler` dan `RandomForestClassifier` menjadi satu alur terikat. Saat inference, cukup memanggil `pipeline.predict()` sekali dan input mentah otomatis melewati scaling yang konsisten sebelum diprediksi.
-Lokasi kode: `src/train_extra.py` (baris 37-43) dan `predict()` di `src/flask_app.py` (baris 55-57).
+T: Apa kelebihan memakai `Pipeline` di `train_extra.py`?
+J: `Pipeline` menyatukan `StandardScaler` dan `RandomForestClassifier` menjadi satu alur terikat. Saat inference di Flask, cukup memanggil `pipeline.predict_proba()` sekali dan ke-13 fitur kimia otomatis melewati scaling yang konsisten sebelum diprediksi.
+Lokasi kode: `src/train_extra.py` (baris 37-43) dan `predict_extra()` di `src/flask_app.py` (baris 349-350).
 
-T: Apa bedanya cara kerja Flask dengan Streamlit di proyek ini?
-J: Streamlit merender UI langsung dari Python, sedangkan Flask memisahkan backend REST API (`/predict` dengan JSON) dan frontend HTML/CSS/JS yang berkomunikasi lewat `fetch("/predict", ...)` tanpa reload halaman.
-Lokasi kode: `src/flask_app.py` (baris 39-70) dan `src/templates/index.html` (baris 266-271).
-
-T: Kapan sebaiknya memilih Flask dibanding Streamlit atau TensorFlow.js?
-J: Streamlit dipilih saat butuh membuat dashboard analitik atau demo ML secepat mungkin dengan kode Python saja. Flask dipilih saat butuh membangun layanan API terstruktur atau UI web custom penuh. TensorFlow.js dipilih saat komputasi ingin dipindahkan sepenuhnya ke browser client tanpa membebani server.
+T: Bagaimana frontend HTML memperbarui hasil prediksi tanpa me-reload halaman?
+J: JavaScript di `index.html` memakai Fetch API (`await fetch(url, fetchOptions)`) untuk mengirim data (`FormData` untuk gambar atau JSON untuk teks/tabular/wine) secara asynchronous ke Flask. Setelah menerima balasan JSON, fungsi `renderResult()` langsung memperbarui teks kelas dan bar probabilitas di halaman.
+Lokasi kode: `renderResult()` dan `postPrediction()` di `src/templates/index.html` (baris 481-528).
